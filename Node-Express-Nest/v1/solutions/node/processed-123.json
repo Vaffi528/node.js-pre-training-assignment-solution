@@ -1,0 +1,13 @@
+{
+  "user": {
+    "id": 123,
+    "name": "Marshall"
+  },
+  "preferences": {
+    "pref": "Rap"
+  },
+  "activity": {
+    "acv": "God"
+  },
+  "processedAt": "2026-11-26T15:01:33.210Z"
+}

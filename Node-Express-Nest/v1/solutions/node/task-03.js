@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { nextTick } = require("process");
 const fsPromises = require("fs").promises;
 const util = require("util");
 
@@ -17,14 +18,53 @@ function analyzeEventLoop() {
   // 2. Demonstrate microtask vs macrotask priority
   // 3. Show execution order with detailed logging
   // 4. Return analysis object with explanations
+  
+  console.log("Sync start");
+  
+  fs.open('file.txt', 'r', (err, fd) => {
+    if (err) throw err;
+    console.log('File opened');
+
+    fs.close(fd, (err) => {
+      if (err) throw err;
+      console.log('File closed');
+    });
+  });
+
+  setTimeout(() => console.log("Timeout 20 ms"), 20);
+  nextTick(() => console.log("Next tick"));
+  setTimeout(() => console.log("Timeout 10 ms"), 10);
+
+  setImmediate(() => console.log("Immediate"));
+
+  Promise.resolve().then(() => console.log("First promise"));
+  Promise.resolve().then(() => setTimeout(() => console.log("Second promise"), 10));
+  Promise.resolve().then(() => console.log("Third promise"));
 
   const analysis = {
-    phases: [],
-    executionOrder: [],
-    explanations: [],
+    phases: [
+      "1. Timers (setTimeout)",
+      "2. Pending callbacks",
+      "3. Idle, prepare",
+      "4. Poll (fs)",
+      "5. Check (setImmediate)",
+      "6. Close callbacks"
+    ],
+    executionOrder: [
+      "Synchronous code (Sync start)",
+      "process.nextTick",
+      "Promise.resolve().then(Microtask queue)",
+      "Timers phase (setTimeout)",
+      "Poll phase (I/O callbacks)",
+      "Check phase (setImmediate)",
+      "Close callbacks phase (stream close)"
+    ],
+    explanations: [
+      "Sync code is always running first",
+      "Microtask queue (process.nextTick, Promise) clears right after sync code and after each callback in each phase, before passing to the next"
+    ]
   };
 
-  console.log("Event loop analysis not implemented yet");
   return analysis;
 }
 
@@ -42,10 +82,30 @@ function predictExecutionOrder(snippet) {
 
   const predictions = {
     snippet1: [
-      // Basic event loop snippet predictions
+      "Start",
+      "End",
+      "Next Tick 1",
+      "Next Tick 2",
+      "Promise 1",
+      "Promise 2",
+      "Immediate 1",
+      "Immediate 2",
+      "Timer 1",
+      "Timer 2"
     ],
     snippet2: [
-      // File system operations snippet predictions
+      "=== Start ===",
+      "=== End ===",
+      "NextTick",
+      "Nested NextTick",
+      "Immediate",
+      "NextTick in Immediate",
+      "Timer",
+      "NextTick in Timer",
+      "fs.readFile",
+      "NextTick in readFile",
+      "Immediate in readFile",
+      "Timer in readFile"
     ],
   };
 
@@ -68,8 +128,23 @@ async function fixRaceCondition() {
 
   try {
     // Implementation goes here
-    console.log("Race condition fix not implemented yet");
-    return [];
+    const tasks = files.map(async (file) => {
+      try {
+        const content = await fs.promises.readFile(file, "utf8");
+        return content.toUpperCase();
+      } catch (err) {
+        console.error(`Error reading ${file}:`, err.message);
+        const defaultContent = `Content of ${file}`;
+        await fs.promises.writeFile(file, defaultContent);
+        console.log(`Created ${file}`);
+        return defaultContent.toUpperCase()
+      }
+    });
+
+    const results = await Promise.all(tasks);
+    console.log("All files processed:", results);
+    return results;
+    
   } catch (error) {
     throw new Error(`Failed to process files: ${error.message}`);
   }
@@ -89,16 +164,33 @@ async function fixCallbackHell(userId) {
   // 4. No file existence checking
   // 5. Blocking operations
 
+  // Step 1: Read user file
+  // Step 2: Read user preferences
+  // Step 3: Read user activity
+  // Step 4: Combine data and write result
   try {
-    // Step 1: Read user file
-    // Step 2: Read user preferences
-    // Step 3: Read user activity
-    // Step 4: Combine data and write result
+    const rawUser = await fs.promises.readFile(`user-${userId}.json`, "utf8");
+    const user = JSON.parse(rawUser);
+    
+    const tasks = [];
+    tasks.push(fs.promises.readFile(`preferences-${user.id}.json`, "utf8"));
+    tasks.push(fs.promises.readFile(`activity-${user.id}.json`, "utf8"));
 
-    console.log("Callback hell fix not implemented yet");
-    return null;
-  } catch (error) {
-    throw new Error(`Failed to process user data: ${error.message}`);
+    const [rawPreferences, rawActivity] = await Promise.all(tasks);
+    
+    const preferences = JSON.parse(rawPreferences);
+    const activity = JSON.parse(rawActivity);
+
+    const combinedData = {
+      user,
+      preferences,
+      activity,
+      processedAt: new Date()
+    };
+    await fs.promises.writeFile(`processed-${userId}.json`, JSON.stringify(combinedData, null, 2));
+    return combinedData;
+  } catch (err) {
+    throw new Error(`Failed to process user data: ${err.message}`);
   }
 }
 
@@ -135,7 +227,36 @@ async function demonstrateEventLoop() {
   // 5. Show close callbacks phase
   // 6. Demonstrate microtask priority (nextTick, Promises)
 
-  console.log("Event loop demonstration not implemented yet");
+  const logs = [];
+  const log = (msg) => {
+    console.log(msg);
+    logs.push(msg);
+  };
+
+  log("Sync start");
+  
+  Promise.resolve().then(() => log("Promise"));
+  process.nextTick(() => log("NextTick"));
+
+  setImmediate(() => log("Immediate"));
+  setTimeout(() => log("Timeout for 0 ms"), 0);
+
+  await new Promise((resolve) => {
+    const stream = fs.createReadStream('file.txt');
+
+    stream.on('open', () => {
+      log('Open file');
+      stream.destroy();
+    });
+
+    stream.on('close', () => {
+      log('Close file');
+      setTimeout(resolve, 0);
+    });
+  });
+  
+  log('Sync end');
+  return logs;
 }
 
 /**
@@ -205,7 +326,7 @@ module.exports = {
 };
 
 // Example usage (for testing):
-const isReadyToTest = false;
+const isReadyToTest = true;
 
 if (isReadyToTest) {
   async function runExamples() {
