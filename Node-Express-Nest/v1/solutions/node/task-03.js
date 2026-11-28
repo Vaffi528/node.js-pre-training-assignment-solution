@@ -2,6 +2,9 @@ const fs = require("fs");
 const { nextTick } = require("process");
 const fsPromises = require("fs").promises;
 const util = require("util");
+const path = require("path");
+
+const dir = '';
 
 /**
  * Event Loop Analysis and Async Debugging
@@ -21,7 +24,7 @@ function analyzeEventLoop() {
   
   console.log("Sync start");
   
-  fs.open('file.txt', 'r', (err, fd) => {
+  fs.open(__filename, 'r', (err, fd) => {
     if (err) throw err;
     console.log('File opened');
 
@@ -60,8 +63,9 @@ function analyzeEventLoop() {
       "Close callbacks phase (stream close)"
     ],
     explanations: [
-      "Sync code is always running first",
-      "Microtask queue (process.nextTick, Promise) clears right after sync code and after each callback in each phase, before passing to the next"
+      "sync code in event loop is always running first",
+      "microtask queue (process.nextTick, Promise) clears right after sync code and after each callback in each phase, before passing to the next",
+      "macrotask queue is executed across event loop phases (timers, poll for I/O, check for setImmediate, close callbacks)"
     ]
   };
 
@@ -130,12 +134,12 @@ async function fixRaceCondition() {
     // Implementation goes here
     const tasks = files.map(async (file) => {
       try {
-        const content = await fs.promises.readFile(file, "utf8");
+        const content = await fs.promises.readFile(path.join(dir, file), "utf8");
         return content.toUpperCase();
       } catch (err) {
         console.error(`Error reading ${file}:`, err.message);
         const defaultContent = `Content of ${file}`;
-        await fs.promises.writeFile(file, defaultContent);
+        await fs.promises.writeFile(path.join(dir, file), defaultContent);
         console.log(`Created ${file}`);
         return defaultContent.toUpperCase()
       }
@@ -169,12 +173,12 @@ async function fixCallbackHell(userId) {
   // Step 3: Read user activity
   // Step 4: Combine data and write result
   try {
-    const rawUser = await fs.promises.readFile(`user-${userId}.json`, "utf8");
+    const rawUser = await fs.promises.readFile(path.join(dir, `user-${userId}.json`), "utf8");
     const user = JSON.parse(rawUser);
     
     const tasks = [];
-    tasks.push(fs.promises.readFile(`preferences-${user.id}.json`, "utf8"));
-    tasks.push(fs.promises.readFile(`activity-${user.id}.json`, "utf8"));
+    tasks.push(fs.promises.readFile(path.join(dir, `preferences-${user.id}.json`), "utf8"));
+    tasks.push(fs.promises.readFile(path.join(dir, `activity-${user.id}.json`), "utf8"));
 
     const [rawPreferences, rawActivity] = await Promise.all(tasks);
     
@@ -187,7 +191,7 @@ async function fixCallbackHell(userId) {
       activity,
       processedAt: new Date()
     };
-    await fs.promises.writeFile(`processed-${userId}.json`, JSON.stringify(combinedData, null, 2));
+    await fs.promises.writeFile(path.join(dir, `processed-${userId}.json`), JSON.stringify(combinedData, null, 2));
     return combinedData;
   } catch (err) {
     throw new Error(`Failed to process user data: ${err.message}`);
@@ -206,11 +210,39 @@ async function fixMixedAsync() {
   // 3. Error handling inconsistencies
   // 4. No proper async/await usage
 
+  console.log("Starting data processing...");
+  let stage = "Read";
+
   try {
-    // Implementation goes here
-    console.log("Mixed async fix not implemented yet");
+    let data;
+    try {
+      data = await fs.promises.readFile(path.join(dir, "input.txt"), "utf8");
+      console.log("File read successfully");
+    } catch(readErr) {
+      if (readErr.code === "ENOENT") {
+        console.error("Read error:", readErr.message);
+        stage = "Create input file";
+        await fs.promises.writeFile(path.join(dir, "input.txt"), "Hello World!", "utf8");
+        console.log("Created input file");
+        data = "Hello World!";
+      } else {
+        throw readErr;
+      }
+    }
+
+    stage = "Write";
+    const processedData = data.toUpperCase();
+    await fs.promises.writeFile(path.join(dir, "output.txt"), processedData);
+    console.log("File written successfully");
+
+    stage = "Verification";
+    const verifyData = await fs.promises.readFile(path.join(dir, "output.txt"), "utf8");
+    console.log("Verification successful");
+    console.log("Data length:", verifyData.length);
+
   } catch (error) {
-    throw new Error(`Failed to process data: ${error.message}`);
+    console.error(`${stage} error:`, error.message);
+    throw new Error(`Failed to process data at [${stage}]: ${error.message}`);
   }
 }
 
@@ -233,29 +265,29 @@ async function demonstrateEventLoop() {
     logs.push(msg);
   };
 
-  log("Sync start");
+  log("sync start");
   
-  Promise.resolve().then(() => log("Promise"));
-  process.nextTick(() => log("NextTick"));
+  Promise.resolve().then(() => log("promise"));
+  process.nextTick(() => log("nextTick"));
 
-  setImmediate(() => log("Immediate"));
-  setTimeout(() => log("Timeout for 0 ms"), 0);
+  setImmediate(() => log("immediate"));
+  setTimeout(() => log("timeout for 0 ms"), 0);
 
   await new Promise((resolve) => {
-    const stream = fs.createReadStream('file.txt');
+    const stream = fs.createReadStream(__filename);
 
     stream.on('open', () => {
-      log('Open file');
+      log('open file');
       stream.destroy();
     });
 
     stream.on('close', () => {
-      log('Close file');
+      log('close file');
       setTimeout(resolve, 0);
     });
   });
   
-  log('Sync end');
+  log('sync end');
   return logs;
 }
 
@@ -291,8 +323,14 @@ async function createTestFiles() {
   };
 
   try {
-    // Implementation goes here
-    console.log("Test files creation not implemented yet");
+    const tasks = Object.entries(testData).map(([filename, data]) => {
+      const content = 
+              typeof data === "string" ?  data : JSON.stringify(data, null, 2);
+      return fs.promises.writeFile(path.join(dir, filename), content);
+    });
+
+    await Promise.all(tasks);
+    console.log("All test files created successfully");
   } catch (error) {
     console.error("Failed to create test files:", error.message);
   }
@@ -309,8 +347,22 @@ function logWithPhase(message, phase = "unknown") {
   // 2. Add event loop phase information
   // 3. Add color coding for different phases
   // 4. Format output for better readability
+  const timestamp = new Date().toISOString();
 
-  console.log(`[${phase}] ${message}`);
+  const colors = {
+    sync: "\x1b[37m",
+    microtask: "\x1b[35m",
+    timers: "\x1b[33m",
+    poll: "\x1b[36m",
+    check: "\x1b[32m",
+    close: "\x1b[31m",
+    unknown: "\x1b[90m",
+  };
+
+  const reset = "\x1b[0m";
+  const color = colors[phase.toLowerCase()] || colors.unknown;
+
+  console.log(`${color}[${timestamp}] [Phase: ${phase}] ${message}${reset}`);
 }
 
 // Export functions and data
@@ -326,7 +378,7 @@ module.exports = {
 };
 
 // Example usage (for testing):
-const isReadyToTest = true;
+const isReadyToTest = require.main === module;
 
 if (isReadyToTest) {
   async function runExamples() {

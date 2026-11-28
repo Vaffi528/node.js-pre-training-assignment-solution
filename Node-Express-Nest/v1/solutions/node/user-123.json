@@ -1,4 +1,5 @@
 {
-    "id": 123,
-    "name": "Marshall"
+  "id": 123,
+  "name": "John Doe",
+  "email": "john@example.com"
 }

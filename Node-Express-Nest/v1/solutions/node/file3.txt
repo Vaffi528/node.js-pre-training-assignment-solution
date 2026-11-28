@@ -1,1 +1,1 @@
-Content of file3.txt
+Content of file 3

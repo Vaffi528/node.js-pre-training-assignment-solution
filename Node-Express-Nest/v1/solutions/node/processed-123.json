@@ -1,13 +1,18 @@
 {
   "user": {
     "id": 123,
-    "name": "Marshall"
+    "name": "John Doe",
+    "email": "john@example.com"
   },
   "preferences": {
-    "pref": "Rap"
+    "theme": "dark",
+    "language": "en",
+    "notifications": true
   },
   "activity": {
-    "acv": "God"
+    "lastLogin": "2025-01-01",
+    "sessionsCount": 42,
+    "totalTime": 3600
   },
-  "processedAt": "2026-11-26T15:01:33.210Z"
+  "processedAt": "2026-11-28T18:12:53.796Z"
 }
